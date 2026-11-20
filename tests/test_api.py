@@ -92,6 +92,19 @@ def test_api_uuid_inexistant(mock_urlopen, client):
 
 
 @patch("urllib.request.urlopen")
+def test_api_psm_en_erreur(mock_urlopen, client):
+    """Vérifie qu'une erreur du PSM autre que 404 (ici 503) répond 503."""
+    # Le PSM est joignable mais répond une erreur : sa base de données est HS.
+    mock_urlopen.side_effect = HTTPError(
+        f"/pointset/{UUID_VALIDE}", 503, "Service Unavailable", None, None
+    )
+    response = client.get(URL_TRIANGULATION)
+    assert response.status_code == 503
+    # Le PSM a bien été interrogé : le 503 vient de sa réponse.
+    mock_urlopen.assert_called_once()
+
+
+@patch("urllib.request.urlopen")
 def test_api_donnees_corrompues(mock_urlopen, client):
     """Vérifie que des données invalides venant du PSM répondent 503."""
     mock_urlopen.return_value = reponse_psm(b"mauvaises donnees non binaires")
