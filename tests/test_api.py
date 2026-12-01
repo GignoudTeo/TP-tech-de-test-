@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
 import pytest
-from outils import decoder_triangles
+from outils import decoder_triangles, encoder_pointset
 
 from triangulateur.app import app
 
@@ -91,12 +91,22 @@ def test_api_uuid_inexistant(mock_urlopen, client):
     mock_urlopen.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "code_psm",
+    [400, 500, 503],
+    ids=["psm_400", "psm_500", "psm_503"],
+)
 @patch("urllib.request.urlopen")
-def test_api_psm_en_erreur(mock_urlopen, client):
-    """Vérifie qu'une erreur du PSM autre que 404 (ici 503) répond 503."""
-    # Le PSM est joignable mais répond une erreur : sa base de données est HS.
+def test_api_psm_en_erreur(mock_urlopen, client, code_psm):
+    """Vérifie qu'une erreur du PSM autre que 404 répond 503.
+
+    - 503 : la base de données du PSM est en panne (prévu par sa spec) ;
+    - 400 : le PSM refuse l'identifiant, alors que nous l'avons déjà validé ;
+    - 500 : le PSM plante.
+    Dans tous les cas, le problème vient du PSM : nous ne pouvons pas répondre.
+    """
     mock_urlopen.side_effect = HTTPError(
-        f"/pointset/{UUID_VALIDE}", 503, "Service Unavailable", None, None
+        f"/pointset/{UUID_VALIDE}", code_psm, "Erreur du PSM", None, None
     )
     response = client.get(URL_TRIANGULATION)
     assert response.status_code == 503
@@ -126,3 +136,32 @@ def test_api_reponse_psm_vide(mock_urlopen, client):
     mock_urlopen.return_value = reponse_psm(b"")
     response = client.get(URL_TRIANGULATION)
     assert response.status_code == 503
+
+
+@patch("urllib.request.urlopen")
+def test_api_points_alignes(mock_urlopen, client):
+    """Vérifie qu'un PointSet valide mais aux points alignés répond 500."""
+    points = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)]
+    mock_urlopen.return_value = reponse_psm(encoder_pointset(points))
+    response = client.get(URL_TRIANGULATION)
+    # Les données sont correctes : c'est le calcul qui est impossible.
+    assert response.status_code == 500
+
+
+@patch("urllib.request.urlopen")
+def test_api_doublons_insuffisants(mock_urlopen, client):
+    """Vérifie que 3 points dont 2 identiques (2 distincts) répondent 500."""
+    points = [(0.0, 0.0), (1.0, 1.0), (1.0, 1.0)]
+    mock_urlopen.return_value = reponse_psm(encoder_pointset(points))
+    response = client.get(URL_TRIANGULATION)
+    assert response.status_code == 500
+
+
+@patch("urllib.request.urlopen")
+def test_api_coordonnee_invalide(mock_urlopen, client):
+    """Vérifie qu'un PointSet contenant une coordonnée NaN répond 500."""
+    points = [(0.0, 0.0), (1.0, 0.0), (float("nan"), 1.0)]
+    mock_urlopen.return_value = reponse_psm(encoder_pointset(points))
+    response = client.get(URL_TRIANGULATION)
+    # Le binaire est bien formé : c'est le calcul qui est impossible.
+    assert response.status_code == 500

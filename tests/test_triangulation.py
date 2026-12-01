@@ -268,6 +268,22 @@ def test_tous_points_identiques_echec():
         triangulation(point_set_bytes)
 
 
+@pytest.mark.parametrize(
+    "valeur",
+    [float("nan"), float("inf"), float("-inf")],
+    ids=["nan", "plus_infini", "moins_infini"],
+)
+def test_coordonnee_invalide_echec(valeur):
+    """Vérifie qu'une coordonnée NaN ou infinie est refusée.
+
+    Le binaire est bien formé (un float 32 bits peut valoir NaN ou l'infini),
+    mais un tel point n'a pas de position : le calcul est impossible.
+    """
+    points = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (valeur, 0.5)]
+    with pytest.raises(ValueError, match="Coordonnées invalides"):
+        triangulation(encoder_pointset(points))
+
+
 def test_pointset_trop_de_donnees_echec():
     """Vérifie qu'un PointSet contenant plus de points qu'annoncé est refusé."""
     # Entête annonce 3 points, mais les données binaires en contiennent 4

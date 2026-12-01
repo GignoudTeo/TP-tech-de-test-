@@ -12,6 +12,7 @@ Coût : O(n log n) pour le tri, puis O(n) pour la construction.
 """
 
 import struct
+from math import isfinite
 
 
 class PointSetNonConforme(ValueError):
@@ -45,8 +46,13 @@ def _calculer_triangles(points):
     """Renvoie les triangles (triplets d'indices dans `points`).
 
     Les doublons sont ignorés : seul le premier indice d'un point est utilisé.
-    Lève ValueError s'il y a moins de 3 points distincts ou s'ils sont alignés.
+    Lève ValueError si une coordonnée est NaN ou infinie, s'il y a moins de
+    3 points distincts ou s'ils sont tous alignés.
     """
+    # 0. Un point NaN ou infini n'a pas de position : calcul impossible.
+    if not all(isfinite(x) and isfinite(y) for x, y in points):
+        raise ValueError("Coordonnées invalides : NaN ou infini")
+
     # 1. Doublons : on garde le premier indice de chaque point distinct.
     premiers = {}
     for indice, point in enumerate(points):
@@ -122,7 +128,8 @@ def triangulation(donnees):
 
     La réponse commence par le PointSet reçu, inchangé.
     Lève PointSetNonConforme (sous-classe de ValueError) si le binaire est
-    invalide, et ValueError si la triangulation est impossible.
+    invalide, et ValueError si la triangulation est impossible (coordonnée
+    NaN ou infinie, moins de 3 points distincts, points tous alignés).
     """
     points = decoder_pointset(donnees)
     return encoder_triangles(donnees, _calculer_triangles(points))
